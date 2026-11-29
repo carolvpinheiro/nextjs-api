@@ -3,7 +3,7 @@
 import { useState } from "react";
 import ProjectTasks from "../tasks/ProjectTasks";
 import ProjectMilestones from "../milestones/ProjectMilestones";
-import ProjectComments from "./ProjectComments";
+import ProjectComments from "../comments/ProjectComments";
 
 const tabs = [
   { id: "overview", label: "Overview" },
