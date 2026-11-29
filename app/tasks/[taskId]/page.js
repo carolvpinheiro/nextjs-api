@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { getTask } from "../../../lib/tasks";
 import TaskChecklist from "../../../components/tasks/TaskChecklist";
+import TaskComments from "../../../components/comments/TaskComments";
 
 const taskStatuses = {
   todo: { label: "To do", colors: "bg-[#EDE4F3] text-[#573866]" },
@@ -112,6 +113,7 @@ export default function TaskDetailsPage() {
         </article>
       )}
       {task && <TaskChecklist key={taskId} taskId={taskId} />}
+      {task && <TaskComments key={taskId} taskId={taskId} />}
     </section>
   );
 }
