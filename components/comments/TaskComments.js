@@ -1,7 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { listTaskComments, createTaskComment } from "../../lib/comments";
+import {
+  listTaskComments,
+  createTaskComment,
+  deleteTaskComment,
+} from "../../lib/comments";
+import TrashIcon from "../icons/TrashIcon";
 
 export default function TaskComments({ taskId }) {
   // null means the list is loading. An empty array means there are no comments.
@@ -85,6 +90,32 @@ export default function TaskComments({ taskId }) {
       setIsSaving(false);
     }
   }
+
+  async function handleDeleteComment(commentId) {
+    if (isSaving || !window.confirm("Delete this comment?")) return;
+    setError("");
+    setIsSaving(true);
+
+    try {
+      const session = JSON.parse(sessionStorage.getItem("jamjar-session"));
+      if (!session?.token) {
+        throw new Error("Please sign in to delete a comment.");
+      }
+      const status = await deleteTaskComment(commentId, session.token);
+
+      // remove the comment by its own ID after the API accepts the request
+      setComments((currentComments) =>
+        currentComments.filter((comment) => comment.id !== commentId)
+      );
+    } catch (error) {
+      setError(
+        error instanceof Error ? error.message : "Could not delete the comment."
+      );
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
   return (
     <section className="space-y-3 rounded-xl border border-[#E9E1E7] bg-white p-4">
       <h2 className="font-semibold">Comments</h2>
@@ -102,26 +133,41 @@ export default function TaskComments({ taskId }) {
       ) : (
         <ul className="divide-y divide-[#E9E1E7]">
           {comments.map((comment) => (
-            <li key={comment.id} className="py-3">
-              <div className="flex flex-wrap items-baseline gap-x-2">
-                <p className="text-sm font-semibold">
-                  {comment.user?.name ?? "Unknown author"}
-                </p>
+            <li key={comment.id} className="flex items-start gap-3 py-3">
+              {/* Let the text wrap while keeping the delete button at the right edge. */}
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-baseline gap-x-2">
+                  <p className="text-sm font-semibold">
+                    {comment.user?.name ?? "Unknown author"}
+                  </p>
 
-                {/* show the timestamp only when the API provides it */}
-                {comment.created?.human && (
-                  <time
-                    dateTime={comment.created.string}
-                    className="text-xs text-slate-600"
-                  >
-                    {comment.created.human}
-                  </time>
-                )}
+                  {comment.created?.human && (
+                    <time
+                      dateTime={comment.created.string}
+                      className="text-xs text-slate-600"
+                    >
+                      {comment.created.human}
+                    </time>
+                  )}
+                </div>
+
+                <p className="mt-1 whitespace-pre-wrap break-words text-sm text-slate-700">
+                  {comment.content}
+                </p>
               </div>
 
-              <p className="mt-1 whitespace-pre-wrap break-words text-sm text-slate-700">
-                {comment.content}
-              </p>
+              <button
+                type="button"
+                onClick={() => handleDeleteComment(comment.id)}
+                disabled={isSaving}
+                aria-label={`Delete comment by ${
+                  comment.user?.name ?? "unknown author"
+                }`}
+                title="Delete comment"
+                className="grid size-9 shrink-0 place-items-center rounded-lg text-slate-600 hover:bg-red-50 hover:text-red-700 focus-visible:outline-2 focus-visible:outline-red-700 disabled:opacity-60"
+              >
+                <TrashIcon className="size-4" />
+              </button>
             </li>
           ))}
         </ul>
