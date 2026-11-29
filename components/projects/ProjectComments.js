@@ -1,7 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { listProjectComments, createProjectComment } from "../../lib/comments";
+import {
+  listProjectComments,
+  createProjectComment,
+  updateProjectComment,
+} from "../../lib/comments";
+import PencilIcon from "../icons/PencilIcon";
 
 export default function ProjectComments({ projectId }) {
   // use null while loading
@@ -9,6 +14,8 @@ export default function ProjectComments({ projectId }) {
   const [error, setError] = useState("");
   const [isSending, setIsSending] = useState(false);
   const [pendingComment, setPendingComment] = useState("");
+  const [editingId, setEditingId] = useState(null);
+  const [isEditing, setIsEditing] = useState(false);
 
   // fetch comments when the tab opens or the project ID changes
   useEffect(() => {
@@ -117,6 +124,45 @@ export default function ProjectComments({ projectId }) {
     }
   }
 
+  async function handleEditComment(event, commentId) {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    const content = String(fields.get("content") ?? "").trim();
+    setError("");
+    if (!content) {
+      setError("Write a comment before saving.");
+      return;
+    }
+    setIsEditing(true);
+
+    try {
+      const session = JSON.parse(sessionStorage.getItem("jamjar-session"));
+      if (!session?.token) {
+        throw new Error("Please sign in to edit a comment.");
+      }
+      const status = await updateProjectComment(
+        commentId,
+        projectId,
+        content,
+        session.token
+      );
+
+      // update the selected bubble after the API accepts the edit
+      setComments((currentComments) =>
+        currentComments.map((comment) =>
+          comment.id === commentId ? { ...comment, content } : comment
+        )
+      );
+      setEditingId(null);
+    } catch (error) {
+      setError(
+        error instanceof Error ? error.message : "Could not update the comment."
+      );
+    } finally {
+      setIsEditing(false);
+    }
+  }
+
   return (
     <section
       aria-labelledby="project-comments-heading"
@@ -151,9 +197,62 @@ export default function ProjectComments({ projectId }) {
                 <p className="mb-1 text-xs font-semibold text-[#21665E]">
                   {comment.user?.name ?? "Unknown author"}
                 </p>
-                <p className="w-fit max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-tl-sm bg-white px-4 py-2 text-sm text-slate-800 ring-1 ring-[#E9E1E7]">
-                  {comment.content}
-                </p>
+                {/* Show the edit form for the selected comment and the message bubble for all others. */}
+                {editingId === comment.id ? (
+                  <form
+                    onSubmit={(event) => handleEditComment(event, comment.id)}
+                    className="max-w-[85%] space-y-2"
+                  >
+                    <textarea
+                      name="content"
+                      aria-label="Edit comment"
+                      defaultValue={comment.content}
+                      rows={3}
+                      required
+                      disabled={isEditing}
+                      className="block w-full rounded-xl border border-[#E9E1E7] bg-white px-3 py-2 text-sm"
+                    />
+
+                    <div className="flex gap-2">
+                      <button
+                        type="submit"
+                        disabled={isEditing}
+                        className="rounded-lg bg-[#21665E] px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-60"
+                      >
+                        {isEditing ? "Saving…" : "Save"}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setEditingId(null)}
+                        disabled={isEditing}
+                        className="rounded-lg px-3 py-1.5 text-sm text-slate-600"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <div className="group flex w-fit max-w-full items-start gap-1">
+                    <p className="min-w-0 whitespace-pre-wrap break-words rounded-2xl rounded-tl-sm bg-white px-4 py-2 text-sm text-slate-800 ring-1 ring-[#E9E1E7]">
+                      {comment.content}
+                    </p>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setError("");
+                        setEditingId(comment.id);
+                      }}
+                      disabled={isSending || isEditing}
+                      aria-label="Edit comment"
+                      title="Edit comment"
+                      className="grid size-8 shrink-0 place-items-center rounded-lg text-[#21665E] transition-opacity hover:bg-[#DDF1EB] focus-visible:outline-2 focus-visible:outline-[#21665E] [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
+                    >
+                      <PencilIcon className="size-4" />
+                    </button>
+                  </div>
+                )}
               </li>
             ))}
           </ul>
