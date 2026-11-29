@@ -10,6 +10,8 @@ export default function TaskChecklist({ taskId }) {
   const [items, setItems] = useState(null);
   const [error, setError] = useState("");
   const [isSaving, setIsSaving] = useState(false);
+  // store the new checklist item lable
+  const [pendingLabel, setPendingLabel] = useState("");
 
   // fetches the checklist from the API as soon as the TaskChecklist is displayed
   useEffect(() => {
@@ -60,16 +62,51 @@ export default function TaskChecklist({ taskId }) {
       if (!session?.token) {
         throw new Error("Please sign in to add a checklist item.");
       }
-      await createChecklistItem(taskId, label, session.token);
+      const newItem = await createChecklistItem(taskId, label, session.token);
+
+      // clear the input once the API accepts the creation request
       form.reset();
+      if (newItem) {
+        // if the API returns the saved item with its ID, add it immediately
+        setItems((currentItems) => [...currentItems, newItem]);
+        return;
+      }
+      // show a temporary row while Laravel processes the accepted request
+      setPendingLabel(label);
+      // remember the IDs already on screen, since two items can share a label
+      const existingIds = new Set(items.map((item) => item.id));
 
       try {
-        // reload the list to get the ID assigned by the API
-        setItems(await listTaskChecklistItems(taskId, session.token));
-      } catch {
-        // the POST succeeded, so report the refresh failure separately
+        // check the list up to tree times
+        // each attempt sends only a GET request
+        for (let attempt = 0; attempt < 3; attempt += 1) {
+          const latestItems = await listTaskChecklistItems(
+            taskId,
+            session.token
+          );
+          setItems(latestItems);
+
+          // matching label with a new ID indicates that the item has appeared
+          const itemAppeared = latestItems.some(
+            (item) => item.label === label && !existingIds.has(item.id)
+          );
+
+          // stop checking as soon as the refreshed list includes the item
+          if (itemAppeared) return;
+
+          if (attempt < 2) {
+            // wait one second before the next check. Skip the wait after the last one
+            await new Promise((resolve) => setTimeout(resolve, 1000));
+          }
+        }
+
         setError(
-          "Item request accepted. Reload the page to check the checklist."
+          "Item request accepted. It may take a little longer to appear."
+        );
+      } catch {
+        // the POST was accepted, but a subsequent GET failed.
+        setError(
+          "Item request accepted, but the checklist could not be refreshed."
         );
       }
     } catch (error) {
@@ -79,6 +116,8 @@ export default function TaskChecklist({ taskId }) {
           : "Could not add the checklist item."
       );
     } finally {
+      // remove the temporary row and re-enable Add when the attempt ends
+      setPendingLabel("");
       setIsSaving(false);
     }
   }
