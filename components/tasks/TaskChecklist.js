@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import {
   listTaskChecklistItems,
   createChecklistItem,
+  updateChecklistItem,
 } from "../../lib/checklistItems";
 
 export default function TaskChecklist({ taskId }) {
@@ -104,7 +105,7 @@ export default function TaskChecklist({ taskId }) {
           "Item request accepted. It may take a little longer to appear."
         );
       } catch {
-        // the POST was accepted, but a subsequent GET failed.
+        // the POST was accepted, but a subsequent GET failed
         setError(
           "Item request accepted, but the checklist could not be refreshed."
         );
@@ -118,6 +119,43 @@ export default function TaskChecklist({ taskId }) {
     } finally {
       // remove the temporary row and re-enable Add when the attempt ends
       setPendingLabel("");
+      setIsSaving(false);
+    }
+  }
+
+  async function handleCompleteItem(item, checked) {
+    setError("");
+    setIsSaving(true);
+    try {
+      const session = JSON.parse(sessionStorage.getItem("jamjar-session"));
+      if (!session?.token) {
+        throw new Error("Please sign in to update a checklist item.");
+      }
+
+      const completed = checked ? 1 : 0;
+
+      // keep the item's label and task association when updating its status
+      await updateChecklistItem(
+        item.id,
+        { task_id: taskId, label: item.label, completed },
+        session.token
+      );
+
+      // update the value that controls the checkbox after the API accepts it
+      setItems((currentItems) =>
+        currentItems.map((currentItem) =>
+          currentItem.id === item.id
+            ? { ...currentItem, completed }
+            : currentItem
+        )
+      );
+    } catch (error) {
+      setError(
+        error instanceof Error
+          ? error.message
+          : "Could not update the checklist item."
+      );
+    } finally {
       setIsSaving(false);
     }
   }
@@ -143,6 +181,7 @@ export default function TaskChecklist({ taskId }) {
       ) : (
         <ul className="space-y-2">
           {items.map((item) => {
+            // marck if the is completed and pass true or false into checked
             const isCompleted = Number(item.completed) === 1;
 
             return (
@@ -151,7 +190,10 @@ export default function TaskChecklist({ taskId }) {
                   <input
                     type="checkbox"
                     checked={isCompleted}
-                    disabled
+                    disabled={isSaving}
+                    onChange={(e) =>
+                      handleCompleteItem(item, e.currentTarget.checked)
+                    }
                     className="mt-1 size-4 shrink-0 accent-[#21665E]"
                   />
                   <span
