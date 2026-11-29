@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { listTaskComments } from "../../lib/comments";
+import { listTaskComments, createTaskComment } from "../../lib/comments";
 
 export default function TaskComments({ taskId }) {
   // null means the list is loading. An empty array means there are no comments.
   const [comments, setComments] = useState(null);
   const [error, setError] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
     let ignore = false;
@@ -38,6 +39,52 @@ export default function TaskComments({ taskId }) {
     };
   }, [taskId]);
 
+  async function handlePostComment(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const content = String(new FormData(form).get("content") ?? "").trim();
+
+    // a value made up only of spaces can pass the browser's required check
+    if (!content) {
+      setError("Write a comment before posting.");
+      return;
+    }
+    setError("");
+    setIsSaving(true);
+
+    try {
+      const session = JSON.parse(sessionStorage.getItem("jamjar-session"));
+      if (!session?.token) {
+        throw new Error("Please sign in to post a comment.");
+      }
+      const comment = await createTaskComment(taskId, content, session.token);
+
+      // clear the textarea after the POST succeeds so a failed POST keeps the draft
+      form.reset();
+
+      if (comment) {
+        // the API returned the saved comment and its ID, so add it immediately
+        setComments((current) => [...current, comment]);
+        return;
+      }
+      try {
+        // the POST may only acknowledge the request. Fetch the list to check
+        const latestComments = await listTaskComments(taskId, session.token);
+        const existingIds = new Set(comments.map((item) => item.id));
+        setComments(latestComments);
+      } catch {
+        // the POST succeeded and the follow-up GET failed
+        setError("Request accepted, but the comments could not be refreshed.");
+      }
+    } catch (error) {
+      setError(
+        error instanceof Error ? error.message : "Could not post the comment."
+      );
+    } finally {
+      // re-enable the textarea and Post comment button after the attempt ends
+      setIsSaving(false);
+    }
+  }
   return (
     <section className="space-y-3 rounded-xl border border-[#E9E1E7] bg-white p-4">
       <h2 className="font-semibold">Comments</h2>
@@ -78,6 +125,26 @@ export default function TaskComments({ taskId }) {
             </li>
           ))}
         </ul>
+      )}
+      {comments !== null && (
+        <form onSubmit={handlePostComment} className="space-y-2">
+          <textarea
+            name="content"
+            aria-label="Add a comment"
+            placeholder="Add a comment"
+            rows={3}
+            required
+            disabled={isSaving}
+            className="block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+          />
+          <button
+            type="submit"
+            disabled={isSaving}
+            className="rounded-lg bg-[#DDF1EB] px-4 py-2 text-sm font-semibold text-[#174C48] disabled:opacity-60"
+          >
+            {isSaving ? "Posting…" : "Post comment"}
+          </button>
+        </form>
       )}
     </section>
   );
