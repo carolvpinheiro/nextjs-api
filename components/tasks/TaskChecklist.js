@@ -5,7 +5,9 @@ import {
   listTaskChecklistItems,
   createChecklistItem,
   updateChecklistItem,
+  deleteChecklistItem,
 } from "../../lib/checklistItems";
+import TrashIcon from "../icons/TrashIcon";
 
 export default function TaskChecklist({ taskId }) {
   const [items, setItems] = useState(null);
@@ -160,6 +162,36 @@ export default function TaskChecklist({ taskId }) {
     }
   }
 
+  async function handleDeleteItem(item) {
+    if (isSaving || !window.confirm(`Delete "${item.label}"?`)) return;
+
+    setError("");
+    setIsSaving(true);
+
+    try {
+      const session = JSON.parse(sessionStorage.getItem("jamjar-session"));
+
+      if (!session?.token) {
+        throw new Error("Please sign in to delete a checklist item.");
+      }
+
+      await deleteChecklistItem(item.id, session.token);
+
+      // Remove only the selected item after the API accepts the request.
+      setItems((currentItems) =>
+        currentItems.filter((currentItem) => currentItem.id !== item.id)
+      );
+    } catch (error) {
+      setError(
+        error instanceof Error
+          ? error.message
+          : "Could not delete the checklist item."
+      );
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
   return (
     <section className="space-y-3 rounded-xl border border-[#E9E1E7] bg-white p-4">
       <h2 className="font-semibold">Checklist</h2>
@@ -185,23 +217,37 @@ export default function TaskChecklist({ taskId }) {
             const isCompleted = Number(item.completed) === 1;
 
             return (
-              <li key={item.id}>
-                <label className="flex items-start gap-2">
+              <li key={item.id} className="flex items-center gap-2">
+                <label className="flex min-w-0 items-center gap-2">
                   <input
                     type="checkbox"
                     checked={isCompleted}
                     disabled={isSaving}
-                    onChange={(e) =>
-                      handleCompleteItem(item, e.currentTarget.checked)
+                    onChange={(event) =>
+                      handleCompleteItem(item, event.currentTarget.checked)
                     }
-                    className="mt-1 size-4 shrink-0 accent-[#21665E]"
+                    className="size-4 shrink-0 accent-[#21665E]"
                   />
                   <span
-                    className={isCompleted ? "text-slate-500 line-through" : ""}
+                    className={`break-words ${
+                      isCompleted ? "text-slate-500 line-through" : ""
+                    }`}
                   >
                     {item.label}
                   </span>
                 </label>
+
+                <button
+                  type="button"
+                  onClick={() => handleDeleteItem(item)}
+                  disabled={isSaving}
+                  aria-label={`Delete ${item.label}`}
+                  title="Delete checklist item"
+                  className="ml-auto grid size-9 shrink-0 place-items-center rounded-lg text-[#30243A] hover:bg-red-50 hover:text-red-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700 disabled:opacity-60"
+                  // className="grid size-10 shrink-0 place-items-center rounded-lg text-[#30243A] hover:bg-[#30243A]/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#30243A]"
+                >
+                  <TrashIcon className="size-4" />
+                </button>
               </li>
             );
           })}
