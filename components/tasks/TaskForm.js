@@ -13,7 +13,16 @@ export default function TaskForm({
 }) {
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState("");
-  // const [task, setTask] = useState(null);
+  // Start with the task's current assignees when editing.
+  const [assigneeIds, setAssigneeIds] = useState(
+    () => task?.assignees?.map((user) => String(user.id)) ?? []
+  );
+
+  function handleAssigneeChange(userId, checked) {
+    setAssigneeIds((current) =>
+      checked ? [...current, userId] : current.filter((id) => id !== userId)
+    );
+  }
 
   const isEditing = Boolean(task);
   // convert date format into YYYY-MM-DD to fill the input
@@ -47,7 +56,11 @@ export default function TaskForm({
         status,
         description: fields.get("description").trim() || null,
         due_date: fields.get("due_date").split("-").reverse().join("-") || null,
-        assigned_to: fields.get("assigned_to") || null,
+        // preserve existing assignments if the user list is unavailable
+        assignee_ids:
+          isEditing && (isLoadingUsers || Boolean(usersError))
+            ? undefined
+            : assigneeIds,
       });
     } catch (error) {
       // show the save error so the user can correct the form and try again
@@ -113,28 +126,55 @@ export default function TaskForm({
           />
         </label>
 
-        <label className="block text-sm font-medium">
-          Assignee (optional)
-          <select
-            name="assigned_to"
-            defaultValue={task?.assigned_to?.id ?? ""}
-            disabled={isLoadingUsers || Boolean(usersError)}
-            className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2"
+        <div>
+          <p id="task-assignees-label" className="text-sm font-medium">
+            Assignees (optional)
+          </p>
+          <div
+            role="group"
+            aria-labelledby="task-assignees-label"
+            className="mt-2 max-h-48 space-y-2 overflow-y-auto rounded-lg border border-slate-300 p-3"
           >
-            <option value="">
-              {isLoadingUsers ? "Loading users…" : "Unassigned"}
-            </option>
-            {users.map((user) => (
-              <option key={user.id} value={user.id}>
-                {user.name}
-              </option>
-            ))}
-          </select>
-        </label>
+            {isLoadingUsers ? (
+              <p role="status" className="text-sm text-slate-600">
+                Loading users…
+              </p>
+            ) : usersError ? null : users.length === 0 ? (
+              <p className="text-sm text-slate-600">No users available.</p>
+            ) : (
+              users.map((user) => (
+                <label
+                  key={user.id}
+                  className="flex items-center gap-2 text-sm"
+                >
+                  <input
+                    type="checkbox"
+                    value={user.id}
+                    checked={assigneeIds.includes(String(user.id))}
+                    onChange={(event) =>
+                      handleAssigneeChange(
+                        String(user.id),
+                        event.target.checked
+                      )
+                    }
+                    className="accent-[#21665E]"
+                  />
+                  {user.name}
+                </label>
+              ))
+            )}
+          </div>
+          <p className="mt-1 text-sm text-slate-600">
+            Select one or more users. Leave all unchecked for no assignees.
+          </p>
+        </div>
 
         {usersError && (
           <p role="alert" className="text-sm text-red-700">
-            {usersError} You can still create an unassigned task.
+            {usersError}{" "}
+            {isEditing
+              ? "Existing assignments will be preserved."
+              : "You can still create an unassigned task."}
           </p>
         )}
 
