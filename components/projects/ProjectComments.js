@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { listProjectComments } from "../../lib/comments";
+import { listProjectComments, createProjectComment } from "../../lib/comments";
 
 export default function ProjectComments({ projectId }) {
   // use null while loading
   const [comments, setComments] = useState(null);
   const [error, setError] = useState("");
+  const [isSending, setIsSending] = useState(false);
+  const [pendingComment, setPendingComment] = useState("");
 
   // fetch comments when the tab opens or the project ID changes
   useEffect(() => {
@@ -35,7 +37,6 @@ export default function ProjectComments({ projectId }) {
         }
       }
     }
-
     loadComments();
 
     // cleanup runs when the tab closes or the project ID changes
@@ -45,40 +46,160 @@ export default function ProjectComments({ projectId }) {
     };
   }, [projectId]);
 
-  return (
-    <section className="space-y-3">
-      <h2 className="text-xl font-bold">Comments</h2>
+  async function handleSendComment(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const content = String(new FormData(form).get("content") ?? "").trim();
+    setError("");
 
-      {/* show the error, loading message, empty message, or comment list */}
-      {error ? (
-        <p role="alert" className="text-sm text-red-700">
-          {error}
-        </p>
-      ) : comments === null ? (
-        <p role="status" className="text-sm text-slate-600">
-          Loading comments…
-        </p>
-      ) : comments.length === 0 ? (
-        <p className="text-sm text-slate-600">
-          This project has no comments yet.
-        </p>
-      ) : (
-        <ul className="space-y-2">
-          {comments.map((comment) => (
-            <li
-              key={comment.id}
-              className="rounded-lg border border-[#E9E1E7] bg-white px-4 py-3"
+    if (!content) {
+      setError("Write a comment before sending.");
+      return;
+    }
+    setIsSending(true);
+
+    try {
+      const session = JSON.parse(sessionStorage.getItem("jamjar-session"));
+      if (!session?.token) {
+        throw new Error("Please sign in to post a comment.");
+      }
+      const newComment = await createProjectComment(
+        projectId,
+        content,
+        session.token
+      );
+      form.reset();
+
+      if (newComment) {
+        // append the saved comment so it appears next to the composer
+        setComments((currentComments) => [...currentComments, newComment]);
+        return;
+      }
+      setPendingComment(content);
+
+      // remember existing IDs so an older comment with the same text does not match
+      const existingIds = new Set(comments.map((comment) => comment.id));
+      const maxAttempts = 6;
+      try {
+        for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+          const latestComments = await listProjectComments(
+            projectId,
+            session.token
+          );
+          setComments(latestComments);
+          const commentAppeared = latestComments.some(
+            (comment) =>
+              comment.content === content && !existingIds.has(comment.id)
+          );
+          if (commentAppeared) return;
+          // verify if will have another attempt
+          if (attempt < maxAttempts - 1) {
+            // give the queue time to save the comment before checking again
+            await new Promise((resolve) => setTimeout(resolve, 1000));
+          }
+        }
+        setError(
+          "Request accepted. We couldn’t confirm that the comment was saved."
+        );
+      } catch {
+        setError(
+          "Request accepted, but the conversation could not be refreshed."
+        );
+      }
+    } catch (error) {
+      setError(
+        error instanceof Error ? error.message : "Could not post the comment."
+      );
+    } finally {
+      // remove the temporary bubble when the confirmation attempt ends
+      setPendingComment("");
+      setIsSending(false);
+    }
+  }
+
+  return (
+    <section
+      aria-labelledby="project-comments-heading"
+      className="overflow-hidden rounded-2xl border border-[#E9E1E7] bg-[#FAF8F5]"
+    >
+      <h2
+        id="project-comments-heading"
+        className="border-b border-[#E9E1E7] px-4 py-3 font-semibold"
+      >
+        Project conversation
+      </h2>
+
+      <div className="max-h-96 min-h-36 overflow-y-auto px-4 py-4">
+        {error && (
+          <p role="alert" className="mb-3 text-sm text-red-700">
+            {error}
+          </p>
+        )}
+
+        {comments === null ? (
+          !error && (
+            <p role="status" className="text-sm text-slate-600">
+              Loading comments…
+            </p>
+          )
+        ) : comments.length === 0 ? (
+          <p className="text-sm text-slate-600">Start the conversation.</p>
+        ) : (
+          <ul className="space-y-4">
+            {comments.map((comment) => (
+              <li key={comment.id}>
+                <p className="mb-1 text-xs font-semibold text-[#21665E]">
+                  {comment.user?.name ?? "Unknown author"}
+                </p>
+                <p className="w-fit max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-tl-sm bg-white px-4 py-2 text-sm text-slate-800 ring-1 ring-[#E9E1E7]">
+                  {comment.content}
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
+        {pendingComment && (
+          <div className="mt-4 flex justify-end">
+            <div
+              role="status"
+              className="max-w-[85%] rounded-2xl rounded-tr-sm bg-[#DDF1EB] px-4 py-2 text-sm text-[#174C48]"
             >
-              <p className="text-sm font-semibold">
-                {/* keep the comment visible even if the author is missing */}
-                {comment.user?.name ?? "Unknown author"}
+              <p className="whitespace-pre-wrap break-words">
+                {pendingComment}
               </p>
-              <p className="mt-1 whitespace-pre-wrap break-words text-slate-700">
-                {comment.content}
-              </p>
-            </li>
-          ))}
-        </ul>
+              <p className="mt-1 text-xs">Sending…</p>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {comments !== null && (
+        <div className="border-t border-[#E9E1E7] bg-white p-3">
+          <form onSubmit={handleSendComment} className="flex items-end gap-2">
+            <textarea
+              name="content"
+              aria-label="Write a comment"
+              placeholder="Write a comment…"
+              rows={2}
+              required
+              disabled={isSending}
+              className="min-w-0 flex-1 rounded-xl border border-[#E9E1E7] bg-[#FAF8F5] px-3 py-2 text-sm"
+            />
+            <button
+              type="submit"
+              disabled={isSending}
+              className="shrink-0 rounded-xl bg-[#21665E] px-4 py-2 text-sm font-semibold text-white hover:bg-[#174C48] disabled:opacity-60"
+            >
+              {isSending ? "Sending…" : "Send"}
+            </button>
+          </form>
+
+          {error && (
+            <p role="status" className="mt-2 text-sm text-slate-600">
+              {error}
+            </p>
+          )}
+        </div>
       )}
     </section>
   );
