@@ -8,15 +8,14 @@ JamJar is a Next.js frontend for the Laravel Project Management Workspace API, b
 - **Tailwind CSS** for responsive layouts, consistent styling, and reusable UI components.
 - **Laravel API** for authentication and workspace data. JamJar saves the login session in the browser's session storage and sends the bearer token on authenticated requests.
 
-## Assessment 3 materials
 
-Sign in with your North Metropolitan TAFE account and open the
-[Web Application Development course on Blackboard](https://blackboard.northmetrotafe.wa.edu.au/ultra/courses/_13770_1/cl/outline)
-to access the Assessment 3 instructions and supporting materials.
+## Live demo
 
-To test the deployed application, open the
-[JamJar sign-in page](https://nextjs-api-k4e2.vercel.app/login)
-and sign in with the demo client account provided in the assessment submission.
+Open the [JamJar sign-in page](https://nextjs-api-k4e2.vercel.app/login)
+and sign in with the demo client account.
+
+- **Email:** `client@example.com`
+- **Password:** `password`
 
 ## Run locally
 
