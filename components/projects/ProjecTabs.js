@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import ProjectOverview from "./ProjectOverview";
 import ProjectTasks from "../tasks/ProjectTasks";
 import ProjectMilestones from "../milestones/ProjectMilestones";
 import ProjectComments from "../comments/ProjectComments";
@@ -9,7 +10,7 @@ const tabs = [
   { id: "overview", label: "Overview" },
   { id: "tasks", label: "Tasks" },
   { id: "milestones", label: "Milestones" },
-  { id: "attachments", label: "Attachments" },
+  // { id: "attachments", label: "Attachments" },
   { id: "comments", label: "Comments" },
 ];
 
@@ -46,10 +47,12 @@ export default function ProjectTabs({ projectId, description }) {
       </div>
 
       {activeTab === "overview" && (
-        <p className="whitespace-pre-wrap break-words text-slate-600">
-          {/* use a fallback when the description is missing or blank */}
-          {description?.trim() || "No description provided."}
-        </p>
+        <ProjectOverview
+          key={projectId}
+          projectId={projectId}
+          description={description}
+          onViewSection={setActiveTab}
+        />
       )}
 
       {/* load the task list when the user opens the Tasks section */}
